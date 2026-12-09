@@ -17,6 +17,15 @@
 \usepackage{caption}
 \usepackage[T1]{fontenc}
 
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!45!black,
+  urlcolor=blue!45!black,
+  citecolor=blue!45!black,
+  pdfauthor={Pengliang Yang},
+  pdftitle={SMIwiz 使用手册}
+}
+
 \lstset{
   basicstyle=\footnotesize\ttfamily,
   columns=flexible,
@@ -53,6 +62,7 @@
 \setlist[itemize]{label=\textbullet}
 \setlength{\parskip}{0pt}
 \setlength{\parindent}{2em}
+\setlength{\emergencystretch}{1.5em}
 \titlespacing*{\section}{0pt}{1ex}{0.5ex}
 \titlespacing*{\subsection}{0pt}{0.8ex}{0.3ex}
 
@@ -72,7 +82,7 @@
 {\Huge\bfseries SMIwiz 使用手册}\\[0.6cm]
 {\Large 地震声波建模、成像与反演工具包}\\[1cm]
 {\large 杨鹏亮}\\[0.2cm]
-{\large \texttt{ypl.2100@gmail.com}}\\[0.2cm]
+{\large \texttt{Email: ypl.2100@gmail.com}}\\[0.2cm]
 {\large 版本对应：SMIwiz-2.0}\\[0.2cm]
 {\large \today}\\[1.5cm]
 \noindent\rule{\textwidth}{0.5pt}\\[0.6cm]
@@ -83,13 +93,15 @@
 提取及上下行波场分离等全部功能。}
 \end{titlepage}
 
+\tableofcontents
+\newpage
 
 % ===== 第一节 =====
 \section{软件概述}
 
 \subsection{简介}
 
-SMIwiz（Seismic Modeling, Imaging and Waveform Inversion Wizard）是一个基于 C 语言和 MPI 并行的地震声波建模、成像与反演工具包。它采用高阶交错网格有限差分（FDTD）时域传播方法，支持 2D 和 3D 声波方程求解，集成了各向同性（Isotropic）、VTI（Vertical Transverse Isotropy）和 TTI（Tilted Transverse Isotropy）各向异性介质模拟能力。
+SMIwiz（Seismic Modeling, Imaging and Waveform Inversion Wizard）是一个基于 C 语言和 MPI 并行的地震声波建模、成像与反演工具包。它采用高阶交错网格有限差分（FDTD）时域传播方法，支持 2D 和 3D 声波方程求解，提供各向同性（Isotropic）与 VTI（Vertical Transverse Isotropy）介质模拟，并接受 TTI（Tilted Transverse Isotropy）所需的角度参数输入。
 
 SMIwiz 目前支持的完整功能列表：
 
@@ -171,7 +183,14 @@ cd src
 make
 \end{lstlisting}
 
-可执行文件生成在 \texttt{bin/SMIwiz}。Makefile 关键变量：
+可执行文件生成在 \texttt{bin/SMIwiz}。若 FFTW3 由系统包管理器安装
+（头文件位于 \texttt{/usr/include}、库位于 \texttt{/usr/lib}），
+可直接使用 \texttt{export fftw3=/usr}。
+Makefile 中的 \texttt{all} 目标会先执行 \texttt{clean} 再编译，
+因此修改源码后直接运行 \texttt{make} 即可；并行编译可用
+\texttt{make -j4}。
+
+Makefile 关键变量：
 
 \begin{itemize}
   \item \texttt{CC = mpicc}：MPI C 编译器
@@ -194,15 +213,39 @@ make
 % ===== 第三节 =====
 \section{输入参数与文件格式}
 
-SMIwiz 通过命令行接收参数，通常写入 \texttt{inputpar.txt} 通过 \texttt{\$(cat inputpar.txt)} 传递。
+SMIwiz 通过命令行接收一组扁平的 \texttt{key=value} 参数。最常见的方式是把参数写入
+\texttt{inputpar.txt}，再通过 shell 展开传入：
 
 \begin{lstlisting}[language=bash]
 mpirun -n <N> ../bin/SMIwiz $(cat inputpar.txt)
 \end{lstlisting}
 
+也可以让程序自行读取参数文件（无需 \texttt{cat}）：
+
+\begin{lstlisting}[language=bash]
+mpirun -n <N> ../bin/SMIwiz par=inputpar.txt
+\end{lstlisting}
+
+两种方式可以混用；命令行中直接给出的参数会追加到参数文件之后。
+
+\subsection{参数书写约定}
+
+\begin{itemize}
+  \item 每个参数写作 \texttt{name=value}，\textbf{等号两侧不能有空格}。
+        例如 \texttt{n1 = 141} 不会被识别，必须写成 \texttt{n1=141}。
+  \item 数组参数用逗号分隔，例如 \texttt{idxpar=1,2}、\texttt{shots=1,3,5}。
+  \item 参数之间以空白（空格、制表符、换行）分隔，顺序任意。
+  \item 行尾可以写 \texttt{//} 或 \texttt{\#} 注释；解析器会丢弃不含 \texttt{=} 的
+        token，因此注释文字中\textbf{不要出现等号}，否则可能被误当作参数。
+  \item 程序不会自动检查拼写：未知参数被静默忽略。示例脚本中的
+        \texttt{fm}、\texttt{check}、\texttt{scaleopt} 等键名当前求解器并不读取，
+        修改它们不会生效。
+  \item 所有长度、坐标使用米，时间使用秒，频率使用赫兹。
+\end{itemize}
+
 \subsection{网格与时间参数}
 
-以下参数所有模式均为必选。
+下表参数除注明外均为必选。
 
 \begin{longtable}{lllp{5cm}}
 \toprule
@@ -216,36 +259,72 @@ mpirun -n <N> ../bin/SMIwiz $(cat inputpar.txt)
 \texttt{d1}      & float & 无默认 & 深度方向网格间距（米，必选）\\
 \texttt{d2}      & float & 无默认 & 水平方向网格间距（米，必选）\\
 \texttt{n3}      & int   & 1      & 第三方向网格点数。1 表示 2D \\
-\texttt{d3}      & float & 1      & 第三方向网格间距（n3$>$1 时必选）\\
-\texttt{nb}      & int   & 20     & PML 吸收边界层数 \\
-\texttt{order}   & int   & 4      & 有限差分精度（4 或 8）\\
-\texttt{dr}      & int   & 1(2D)/10(3D) & 边界降采样比例（mode$\neq$0 时生效）\\
+\texttt{d3}      & float & 无默认 & 第三方向网格间距；n3$>$1 时必选，n3=1 时内部取 1\\
+\texttt{nb}      & int   & 20     & PML 吸收边界层数；需满足 nb $\ge$ order/2 \\
+\texttt{order}   & int   & 4      & 有限差分空间精度（仅支持 4 或 8）\\
+\texttt{dr}      & int   & 1(2D)/10(3D) & 边界降采样比例（仅 mode$\neq$0）；需能整除 nt \\
 \texttt{eachopt} & int   & 0      & 每炮不同震源子波（0=同一子波，1=单独子波）\\
 \texttt{freesurf} & int  & 1      & 自由表面（1=施加，0=无）\\
-\texttt{freq}    & float & 15     & PML 参考频率（Hz）\\
+\texttt{freq}    & float & 15     & CPML 参考频率（Hz）\\
 \bottomrule
 \end{longtable}
 
 \textbf{维度约定}：n1/d1 = 深度 z（向下为正），n2/d2 = 水平 x，n3/d3 = 第三方向 y。
 内部填充后尺寸为 \texttt{n1pad = n1 + 2*nb}，\texttt{n2pad = n2 + 2*nb}，3D 时 \texttt{n3pad = n3 + 2*nb}。
 
+\subsection{模型坐标范围}
+
+采集系统与模型之间通过物理坐标对应。默认模型左上角为原点，深度向下为正：
+
+\begin{longtable}{llp{7cm}}
+\toprule
+\textbf{参数} & \textbf{默认值} & \textbf{说明} \\
+\midrule
+\endhead
+\texttt{zmin} & 0 & 模型深度坐标最小值（米）\\
+\texttt{zmax} & zmin+(n1-1)*d1 & 模型深度坐标最大值（米）\\
+\texttt{xmin} & 0 & 模型水平坐标最小值（米）\\
+\texttt{xmax} & xmin+(n2-1)*d2 & 模型水平坐标最大值（米）\\
+\texttt{ymin} & 0 & 第三方向坐标最小值（3D）\\
+\texttt{ymax} & ymin+(n3-1)*d3 & 第三方向坐标最大值（3D）\\
+\bottomrule
+\end{longtable}
+
+炮点、检波点坐标超出上述范围时程序会报错，因此当采集坐标不以 0 为起点时，
+应显式给出 \texttt{zmin/xmin/ymin}（以及对应的最大值）。
+
 \subsection{模型文件}
 
-所有模型为二进制 float，维度 n1$\times$n2$\times$n3。
+所有模型均为二进制 float，维度 n1$\times$n2$\times$n3，按
+i1 最快、i3 最慢的顺序存储（与 C 语言三维数组内存布局一致）。
 
 \begin{longtable}{llp{8cm}}
 \toprule
 \textbf{参数} & \textbf{类型} & \textbf{说明} \\
 \midrule
 \endhead
-\texttt{vpfile}   & string & 纵波速度模型（必选）\\
+\texttt{vpfile}   & string & 纵波速度模型（必选）。各向异性时指沿对称轴的速度 \\
 \texttt{rhofile}  & string & 密度模型（必选）\\
-\texttt{epsilfile} & string & VTI/TTI epsilon（aniso$>$0 时必选）\\
-\texttt{deltafile} & string & VTI/TTI delta（aniso$>$0 时必选）\\
+\texttt{epsilfile} & string & VTI/TTI 的 Thomsen 参数 $\varepsilon$（aniso$>$0 时必选）\\
+\texttt{deltafile} & string & VTI/TTI 的 Thomsen 参数 $\delta$（aniso$>$0 时必选）\\
 \texttt{azimulfile} & string & TTI 方位角（aniso=2 时必选）\\
 \texttt{dipfile}   & string & TTI 倾角（aniso=2 时必选）\\
 \bottomrule
 \end{longtable}
+
+\subsection{观测数据文件}
+
+除 \texttt{mode=0}（正演）和 \texttt{mode=8/9/10} 外，其余模式都要读取观测数据：
+\begin{itemize}
+  \item \texttt{suopt=0}（默认）：\texttt{dat\_\%04d}，二进制 float，
+        每炮的排列为 nrec 道 $\times$ nt 个样点（道优先，同 C 二维数组
+        \texttt{[irec][it]}）；文件编号由该进程负责的炮索引决定。
+  \item \texttt{suopt=1}：\texttt{dat\_\%04d.su}，标准 SU 格式（240 字节道头 +
+        ns 个 float 样点），道头提供检波点与炮点坐标，时间轴会线性插值到
+        \texttt{dt}、\texttt{nt}。
+\end{itemize}
+程序只读取本进程 \texttt{shots} 指定的炮，因此并行运行时每个进程读取不同的
+\texttt{dat\_xxxx} 文件。
 
 \subsection{震源子波}
 
@@ -264,14 +343,21 @@ z x y dip azimuth isreceiver
 \end{lstlisting}
 
 \texttt{isreceiver=0} 为炮点，\texttt{1} 为检波点。首行被跳过（文件头）。
+同一个炮点之后的所有 \texttt{isreceiver=1} 行都属于该炮，直到出现下一个炮点。
+炮按文件中的出现顺序从 1 开始编号，\texttt{shots} 中的数值即该编号。
 参数 \texttt{nrec\_max}（默认 100000）设定每炮最大检波器数。
+炮点、检波点坐标必须落在模型坐标范围（见 3.3 节）内，否则报错。
 
 \subsubsection{通过 SU 格式数据（suopt=1）}
 
 程序从 \texttt{dat\_0001.su}、\texttt{dat\_0002.su} 等文件中读取观测数据和采集几何。
 每个 SU 道包含 240 字节道头和 ns 个 float 样点。
-提取的坐标信息包括：gelev（高程）、gx/gy（检波器坐标）、selev/sdepth（炮点高程和深度）、
-scalel/scalco（坐标缩放因子）。观测数据通过线性插值重采样到模拟网格。
+提取的坐标信息包括：gelev（检波点高程）、gx/gy（检波点坐标）、
+selev/sdepth（炮点高程和深度）、scalel/scalco（坐标缩放因子）。
+内部深度坐标取 $z=-\text{gelev}$，炮点深度取
+$z=-(\text{selev}+\text{sdepth})$。观测数据通过线性插值重采样到模拟网格。
+当 SU 时间轴与 \texttt{nt*dt} 不一致时，程序会打印“traces will be
+extrapolated longer”或“traces will be cut shorter”的提示。
 
 \subsection{数据加权与切除}
 
@@ -293,30 +379,41 @@ scalel/scalco（坐标缩放因子）。观测数据通过线性插值重采样�
 \texttt{xmute2,tmute2} & float[] & 无 & 第二切除线（muteopt=2/3 必选）\\
 \end{tabular}
 
+\texttt{xmute/tmute} 给出以偏移距为横坐标、切除时间为纵坐标的分段折线，
+程序在折线之间线性插值并按 \texttt{ntaper} 做余弦过渡。切除权重会同时
+作用于目标函数和伴随源，因此可用于压制直达波。
+
+在 mode=1--7 中，0 号进程还会把本进程所处理炮的权重矩阵写出为
+\texttt{mask\_\%04d}（二进制 float，nrec$\times$nt），便于检查切除是否合理。
+注意：\textbf{mode=7 要求显式设置 \texttt{muteopt=1}}，否则会报
+“RTM must assign muteopt=1”。
+
 \subsection{炮索引}
 
-参数 \texttt{shots} 指定各 MPI 进程处理的炮索引，长度必须等于 nproc。
-默认每进程处理第 rank+1 炮。
+参数 \texttt{shots} 指定各 MPI 进程处理的炮索引（从 1 开始，逗号分隔），
+长度必须等于 nproc；未给出时默认第 rank 个进程处理第 rank+1 炮。
+该索引同时决定读取的 \texttt{dat\_\%04d} 与写出的 \texttt{dres\_\%04d}
+等文件名。
 
 % ===== 第四节 =====
 \section{运行模式总览}
 
-\begin{longtable}{cll}
+\begin{longtable}{cllc}
 \toprule
-\textbf{mode} & \textbf{功能} & \textbf{源文件} \\
+\textbf{mode} & \textbf{功能} & \textbf{源文件} & \textbf{读取观测数据} \\
 \midrule
 \endhead
-0  & 正演模拟 & \texttt{do\_modelling.c} \\
-1  & 时间域 FWI & \texttt{do\_fwi.c}, \texttt{fg\_fwi.c} \\
-2  & 逆时偏移 RTM & \texttt{do\_rtm.c} \\
-3  & 数据域 LSRTM & \texttt{do\_lsrtm.c} \\
-4  & FWI 梯度构建 & \texttt{do\_fwi.c}, \texttt{fg\_fwi.c} \\
-5  & 震源子波反演 & \texttt{do\_invert\_source.c} \\
-6  & ADCIG 提取 & \texttt{do\_adcig.c} \\
-7  & PSF Hessian 计算 & \texttt{do\_mig\_decon.c} \\
-8  & 迭代偏移反褶积（PSF-PCGNR）& \texttt{do\_mig\_decon.c} \\
-9  & FFT-Wiener 偏移反褶积 & \texttt{do\_mig\_decon.c} \\
-10 & 上下行波场分离 & \texttt{do\_updown.c} \\
+0  & 正演模拟 & \texttt{do\_modelling.c} & 否 \\
+1  & 时间域 FWI & \texttt{do\_fwi.c}, \texttt{fg\_fwi.c} & 是 \\
+2  & 逆时偏移 RTM & \texttt{do\_rtm.c} & 是 \\
+3  & 数据域 LSRTM & \texttt{do\_lsrtm.c} & 是 \\
+4  & FWI 梯度构建 & \texttt{do\_fwi.c}, \texttt{fg\_fwi.c} & 是 \\
+5  & 震源子波反演 & \texttt{do\_invert\_source.c} & 是 \\
+6  & ADCIG 提取 & \texttt{do\_adcig.c} & 是 \\
+7  & PSF Hessian 计算 & \texttt{do\_mig\_decon.c} & 是 \\
+8  & 迭代偏移反褶积（PSF-PCGNR）& \texttt{do\_mig\_decon.c} & 否 \\
+9  & FFT-Wiener 偏移反褶积 & \texttt{do\_mig\_decon.c} & 否 \\
+10 & 上下行波场分离 & \texttt{do\_updown.c} & 否 \\
 \bottomrule
 \end{longtable}
 
@@ -351,6 +448,8 @@ scalel/scalco（坐标缩放因子）。观测数据通过线性插值重采样�
 
 其中 $\kappa = \rho v_p^2$ 为体积模量，$b = 1/\rho$ 为浮力。
 时间离散为交错网格蛙跳格式，空间离散为 4 阶或 8 阶中心差分。
+震源以 Kaiser 窗 sinc 插值注入到最近网格点，支持自由表面镜像注入；
+各向异性时按 $1/3$、$2/3$ 的比例注入到 $p_v$、$p_h$（见第十三节）。
 
 \subsection{特定参数}
 
@@ -361,12 +460,17 @@ scalel/scalco（坐标缩放因子）。观测数据通过线性插值重采样�
 
 \subsection{输出文件}
 
-\begin{tabular}{llp{5cm}}
+\begin{tabular}{llp{7cm}}
 \textbf{文件} & \textbf{格式} & \textbf{说明} \\
-\texttt{dat\_0001} 等 & binary float & 合成数据（nrec $\times$ nt）\\
-\texttt{snapshot.bin} & binary float & itcheck 时刻波场快照 \\
-\texttt{time\_info.txt} & 文本 & 各阶段耗时统计 \\
+\texttt{dat\_\%04d} & binary float & 合成数据，每炮 nrec$\times$nt（道优先）\\
+\texttt{snapshot.bin} & binary float & itcheck 时刻的波场快照，n1$\times$n2$\times$n3 \\
+\texttt{time\_info.txt} & 文本 & 各阶段耗时统计（仅 0 号进程写出）\\
 \end{tabular}
+
+其中 \texttt{\%04d} 为该炮在采集文件中的索引（即 \texttt{shots} 中的值）。
+\texttt{snapshot.bin} 与 \texttt{time\_info.txt} 只在 0 号进程写出；
+\texttt{dat\_\%04d} 由每个进程分别写出本进程负责的炮。
+正演模式不读取观测数据，因此同一目录下已有的 \texttt{dat\_*} 会被覆盖。
 
 \subsection{运行示例}
 
@@ -391,12 +495,18 @@ FWI 通过最小化观测与模拟数据差异反演地下参数。支持 L-BFGS
 
 \subsection{参数化}
 
-\begin{tabular}{lllp{5cm}}
+\begin{tabular}{lllp{5.2cm}}
 \textbf{参数} & \textbf{类型} & \textbf{默认值} & \textbf{说明} \\
 \texttt{family} & int & 1 & 1=vp-rho；2=vp-Ip（波阻抗）\\
 \texttt{npar}   & int & 1 & 反演参数数量 \\
 \texttt{idxpar} & int[] & 必选 & 参数索引：family=1 时 1=vp,2=rho；family=2 时 1=vp,2=Ip \\
+\texttt{rwi}    & int & 0 & 0=FWI；1=RWI（自动令 family=2、preco=0）\\
+\texttt{objopt} & int & 0 & 0=L2-FWI；1=AWI \\
 \end{tabular}
+
+\texttt{idxpar} 的长度必须严格等于 \texttt{npar}，例如反演速度与密度时写
+\texttt{npar=2, idxpar=1,2}；只反演一个参数时写 \texttt{npar=1, idxpar=1}。
+参数在内部按 $\ln m$ 优化，因此输出 \texttt{param\_final} 时已取指数还原为物理量。
 
 \subsection{优化参数}
 
@@ -404,51 +514,86 @@ FWI 通过最小化观测与模拟数据差异反演地下参数。支持 L-BFGS
 \textbf{参数} & \textbf{类型} & \textbf{默认值} & \textbf{说明} \\
 \texttt{niter} & int & 50 & 最大迭代次数 \\
 \texttt{nls}   & int & 20 & 最大线搜索次数 \\
-\texttt{tol}   & float & 1e-8 & 收敛容差 \\
+\texttt{tol}   & float & 1e-8 & 相对收敛容差（fk $<$ tol*f0 时停止）\\
 \texttt{npair} & int & 5 & L-BFGS 内存长度 \\
 \texttt{c1}    & float & 1e-4 & Wolfe 条件 c1 \\
 \texttt{c2}    & float & 0.9 & Wolfe 条件 c2 \\
-\texttt{bound} & int & 1 & 边界约束 \\
-\texttt{preco} & int & 0 & 0=无；1=深度预条件；2=伪 Hessian \\
+\texttt{bound} & int & 1 & 边界约束开关 \\
+\texttt{preco} & int & 0 & 0=无；1=深度预条件；2=伪 Hessian 预条件 \\
 \texttt{alpha} & float & 1.0 & 初始步长 \\
 \end{tabular}
 
 \subsection{模型约束}
 
 \texttt{vpmin=1000, vpmax=6000, rhomin=1000, rhomax=3000}。
-bound=1 时在对数参数空间施加上下限。
+\texttt{bound=1} 时在优化变量空间（对数参数）施加上下限。
+RWI 的反射率参数不取对数，但仍受对应上下限约束。
+若模型真实值超出默认范围，务必显式调整上下限。
 
 \subsection{海底地形}
 
-\texttt{bathyfile}（二进制 float，n2$\times$n3）指定海底界面。\texttt{transition}（默认 0）为过渡带厚度。
+\texttt{bathyfile}（二进制 float，n2$\times$n3）指定海底界面深度（米）。
+\texttt{transition}（默认 0）为过渡带厚度；海底以上不参与模型更新。
 
 \subsection{正则化}
 
 \texttt{gamma1}（Tikhonov，默认 0），\texttt{gamma2}（TV，默认 0）。
-\texttt{r1,r2,r3} 为三角形平滑半径（默认 1），\texttt{repeat} 为重复次数。
+\texttt{r1,r2,r3} 为三角形平滑半径（默认 1），\texttt{repeat} 为重复次数（默认 3）。
+正则化与平滑作用于每次迭代的梯度，可缓解高频噪声和照明不均。
 
 \subsection{FWI / RWI 选择}
 
-\texttt{objopt=0}（L2-FWI），\texttt{objopt=1}（AWI）。\texttt{rwi=0}（FWI），\texttt{rwi=1}（RWI）。
-RWI 模式下自动使用 family=2，需要提供 \texttt{dmfile}（反射系数模型），并关闭预条件。
+\texttt{objopt=0}（L2-FWI），\texttt{objopt=1}（AWI，基于 Warner \& Guasch, 2016）。
+\texttt{rwi=0}（FWI），\texttt{rwi=1}（RWI）。
+RWI 模式下自动使用 family=2，需要提供 \texttt{dmfile}
+（$\delta\ln(I_p)$ 反射率模型，n1$\times$n2$\times$n3），并自动关闭预条件。
+RWI 的初值速度取自 \texttt{vpfile}，反射率初值取自 \texttt{dmfile}。
 
 \subsection{输出文件}
 
-\begin{tabular}{llp{5cm}}
+\begin{tabular}{llp{7cm}}
 \textbf{文件} & \textbf{格式} & \textbf{说明} \\
-\texttt{param\_final} & binary float & 最终模型（npar$\times$n1$\times$n2$\times$n3）\\
-\texttt{param\_iter} & binary float & 每次迭代模型 \\
-\texttt{gradient\_final} & binary float & 最终梯度 \\
-\texttt{gradient\_iter} & binary float & 每次迭代梯度 \\
+\texttt{param\_final} & binary float & 当前/最终模型，npar$\times$n1$\times$n2$\times$n3 \\
+\texttt{param\_iter} & binary float & 每次迭代模型（\textbf{仅 2D}）\\
+\texttt{gradient\_final} & binary float & 最后一次迭代的梯度（npar$\times$n1$\times$n2$\times$n3）\\
+\texttt{gradient\_iter} & binary float & 每次迭代梯度（\textbf{仅 2D}）\\
+\texttt{gradient\_fwi} & binary float & 首次评估的原始梯度（mode=4 的主要输出）\\
+\texttt{gradient\_fwi\_m0}, \texttt{gradient\_fwi\_dm} & binary float & RWI 首梯度拆分（仅 rwi=1）\\
+\texttt{param\_final\_m0} & binary float & RWI 的 $v_p$ 分量（仅 rwi=1）\\
+\texttt{param\_final\_dm} & binary float & RWI 的 $\delta\ln(I_p)$ 分量（仅 rwi=1）\\
+\texttt{iterate.txt} & 文本 & 迭代日志与目标函数值 \\
+\texttt{mask\_\%04d} & binary float & 0 号进程所处理炮的数据权重（nrec$\times$nt）\\
+\texttt{dsyn\_\%04d} & binary float & 该次评估的合成数据（nrec$\times$nt）\\
+\texttt{dres\_\%04d} & binary float & 加权残差/伴随源（nrec$\times$nt）\\
+\texttt{wave1.bin}, \texttt{wave2.bin} & binary float & itcheck 时刻正传/伴随波场快照 \\
 \end{tabular}
+
+\texttt{param\_iter} 与 \texttt{gradient\_iter} 是追加写入的，每次迭代占用一个
+n1$\times$n2$\times$n3 的块；二维情形下第 $k$ 个块对应第 $k$ 次迭代。
+\texttt{param\_final} 在每次迭代都会被覆盖；当只反演速度（\texttt{npar=1,
+idxpar=1}）时，它可直接作为下一轮反演的 \texttt{vpfile} 实现续算。
+反演多个参数或反演 Ip 时，该文件是多个 n1$\times$n2$\times$n3 块的拼接，
+需按参数拆分后才能作为单个模型文件使用。
+
+\subsection{mode=4：梯度构建}
+
+\texttt{mode=4} 只执行一次正演与伴随传播，计算并打印目标函数值，
+用于梯度检查或波场重建测试；它\textbf{不做 L-BFGS 迭代}，也不会写出
+\texttt{param\_final} 或 \texttt{gradient\_final}。它写出的是
+\texttt{gradient\_fwi}（npar$\times$n1$\times$n2$\times$n3 的原始梯度，
+尚未乘步长）；RWI（\texttt{rwi=1}）时拆分为
+\texttt{gradient\_fwi\_m0} 与 \texttt{gradient\_fwi\_dm}。
+若需要经过归一化的梯度序列，请运行 \texttt{mode=1}，读取每次迭代
+追加写出的 \texttt{gradient\_iter}（仅 2D）或最后一次的
+\texttt{gradient\_final}。
 
 \subsection{运行示例}
 
 \begin{lstlisting}[language=bash]
 cd run_fwi2d
-bash run.sh
-bash run_inv_rand.sh   # 随机起始 FWI
-bash run_fwd_seq.sh    # 顺序正演测试
+bash run.sh             # 2D FWI（脚本中 mpirun -n 1，可按需修改）
+bash run_inv_rand.sh    # 按批次打乱炮序的 FWI
+bash run_fwd_seq.sh     # 按批次顺序正演生成数据
 \end{lstlisting}
 
 % ===== 第七节 =====
@@ -482,10 +627,26 @@ RTM 采用双程波动方程成像，基于波阻抗核（Impedance Kernel）。
   \item MPI 归约各炮，输出成像
 \end{enumerate}
 
+\subsection{特定参数与约定}
+
+RTM 内部固定使用 \texttt{family=2}、\texttt{npar=1}、\texttt{idxpar=2}
+（即波阻抗成像），因此这些参数在 mode=2 中会被忽略。
+与偏移相关的输入只有观测数据、\texttt{vpfile/rhofile}、\texttt{bathyfile}
+和加权/切除参数。为了压制直达波，通常需要设置
+\texttt{muteopt=1} 并给出 \texttt{xmute1/tmute1}。
+
 \subsection{输出文件}
 
-\texttt{param\_final\_rtm}（二进制 float）：最终成像结果。
-\texttt{dres\_0001} 等：残差数据。\texttt{d0\_0001} 等：背景波场数据。
+\begin{tabular}{llp{7cm}}
+\textbf{文件} & \textbf{格式} & \textbf{说明} \\
+\texttt{param\_final\_rtm} & binary float & 最终成像结果，n1$\times$n2$\times$n3 \\
+\texttt{dres\_\%04d} & binary float & 加权残差/伴随源（nrec$\times$nt）\\
+\texttt{d0\_\%04d} & binary float & 背景（直达波+下行波）模拟数据（nrec$\times$nt）\\
+\texttt{mask\_\%04d} & binary float & 0 号进程所处理炮的数据权重（nrec$\times$nt）\\
+\end{tabular}
+
+\texttt{d0} 是背景场在检波点处的模拟数据，不是波场快照；
+波场快照可用 \texttt{mode=4} 的 \texttt{wave1.bin} / \texttt{wave2.bin} 检查。
 
 \subsection{运行示例}
 
@@ -503,26 +664,47 @@ bash run_rtm.sh
 
 \subsection{Born 正演}
 
-散射波场 $p_0$ 满足 Born 近似下的波动方程，其震源项为：
+散射波场 $p_0$ 满足 Born 近似下的波动方程。程序在背景场（$p_1,\mathbf{v}_f$）
+的每个时间步上，把参数扰动作为源项加入散射场（$p_0,\mathbf{v}_0$）。
+以 vp-rho 参数化为例（$\delta\ln\kappa=2\delta\ln v_p+\delta\ln\rho$）：
 \[
-f_{\text{Born}} = -2\rho v_p^2 \delta\ln(v_p) \nabla \cdot \mathbf{v}_f
-- v_p^2 \delta\ln(\rho) \nabla \cdot \mathbf{v}_f
+f_{p,\text{Born}} = -\kappa\,\delta\ln(\kappa)\,\nabla \cdot \mathbf{v}_f
+= -\kappa\left(2\,\delta\ln v_p + \delta\ln\rho\right)\nabla \cdot \mathbf{v}_f,
+\qquad
+\mathbf{f}_{v,\text{Born}} = -\delta\ln\rho\,\frac{\partial \mathbf{v}_f}{\partial t}
 \]
+vp-Ip 参数化通过 $\delta\ln v_p\pm\delta\ln I_p$ 线性组合得到等价源项。
+LSRTM 将 $m=\delta\ln v_p$、$\delta\ln\rho$（或 $\delta\ln I_p$）作为反演变量，
+通过 PCGNR 求解 $\min_m \|W(Lm-d_{\text{res}})\|^2$，其中 $W$ 为数据加权/切除矩阵。
 
 \subsection{特定参数}
 
 \begin{tabular}{lllp{5cm}}
 \textbf{参数} & \textbf{类型} & \textbf{默认值} & \textbf{说明} \\
-\texttt{family} & int & 1 & 参数族 \\
-\texttt{npar}   & int & 2 & 反演参数数 \\
-\texttt{idxpar} & int[] & 必选 & 参数索引 \\
+\texttt{family} & int & 1 & 1=vp-rho；2=vp-Ip\\
+\texttt{npar}   & int & 2 & 反演参数数；须与 idxpar 长度一致\\
+\texttt{idxpar} & int[] & 必选 & 参数索引：1=vp，2=rho 或 Ip\\
 \texttt{niter}  & int & 15 & PCGNR 迭代次数 \\
 \texttt{preco}  & int & 0  & 1=伪 Hessian 对角预条件 \\
 \end{tabular}
 
 \subsection{输出文件}
 
-\texttt{param\_final}（二进制 float）：最终反演结果。\texttt{param\_iter}：每次 CG 迭代结果。
+\begin{tabular}{llp{7cm}}
+\textbf{文件} & \textbf{格式} & \textbf{说明} \\
+\texttt{param\_final\_rtm} & binary float & 初始 RTM 像（npar$\times$n1$\times$n2$\times$n3）\\
+\texttt{param\_final} & binary float & 最终反演结果 \\
+\texttt{param\_iter} & binary float & 每次 CG 迭代结果（\textbf{仅 2D}）\\
+\texttt{iterate.txt} & 文本 & 每次迭代的相对残差 \\
+\texttt{b\_\%04d} & binary float & 初始加权残差 $r_0=W(d_{\text{obs}}-d_{\text{cal}})$（nrec$\times$nt）\\
+\texttt{d0\_\%04d} & binary float & 背景场模拟数据（nrec$\times$nt）\\
+\texttt{dres\_\%04d} & binary float & 残差数据（nrec$\times$nt）\\
+\texttt{mask\_\%04d} & binary float & 0 号进程所处理炮的数据权重（nrec$\times$nt）\\
+\end{tabular}
+
+\texttt{param\_final} 与 \texttt{param\_iter} 的排列为 npar 个
+n1$\times$n2$\times$n3 块顺序拼接，每个块对应 \texttt{idxpar} 中的一个参数。
+三维情形不写 \texttt{param\_iter}，只保留 \texttt{param\_final}。
 
 \subsection{运行示例}
 
@@ -547,15 +729,28 @@ bash run.sh
                          {\sum_i |G_i(\omega)|^2 + \varepsilon}
 \]
 
-其中 $G$ 为格林函数，$\varepsilon$ 为正则化参数。
+其中 $G$ 为格林函数，$\varepsilon$ 为正则化参数（程序中取
+$10^{-4}\max_\omega\sum_i|G_i|^2$）。
 
-\subsection{参数}
+\subsection{参数与前置条件}
 
-\texttt{stffile}（string，必选）：输出震源子波文件路径。
+\begin{tabular}{llp{7cm}}
+\textbf{参数} & \textbf{类型} & \textbf{说明} \\
+\texttt{stffile} & string & 输出震源子波文件路径（必选）\\
+\texttt{eachopt} & int & 0=所有炮输出同一子波；1=每炮输出独立子波\\
+\end{tabular}
+
+mode=5 不读取 \texttt{stffile} 作为输入，但需要：
+\texttt{acquifile}（或 SU 数据）、\texttt{vpfile}、\texttt{rhofile}，
+以及每炮的观测数据 \texttt{dat\_\%04d}（或 \texttt{dat\_\%04d.su}）。
+程序先用单位脉冲（Dirac）作震源正演得到格林函数，再与观测数据在频率域
+求 Wiener 解。加权/切除参数同样会作用于反演（通过 \texttt{wdat}）。
 
 \subsection{输出}
 
-二进制 float 格式的震源子波（长度 nt）。\texttt{eachopt=1} 时输出为 \texttt{stf\_0001}、\texttt{stf\_0002} 等各炮独立子波。
+二进制 float 格式的震源子波（长度 nt）。\texttt{eachopt=0} 时只写出
+\texttt{stffile}；\texttt{eachopt=1} 时输出为 \texttt{stffile\_0001}、
+\texttt{stffile\_0002} 等各炮独立子波（编号为炮索引）。
 
 
 % ===== 第十节 =====
@@ -573,15 +768,22 @@ ADCIG 基于 RTM 框架，利用 Poynting 矢量计算地下反射角，将成�
 
 \begin{tabular}{lllp{5cm}}
 \textbf{参数} & \textbf{类型} & \textbf{默认值} & \textbf{说明} \\
-\texttt{na}    & int & 90  & 离散角度数（0\textdegree--90\textdegree）\\
-\texttt{awh}   & int & 1   & 角度平滑半窗长 \\
-\texttt{xadcig} & float[] & 全部 x 网格 & 提取位置 x 坐标 \\
-\texttt{yadcig} & float[] & 全部 y 网格 & 提取位置 y 坐标 \\
+\texttt{na}    & int & 90  & 离散角度数，角度范围 0\textdegree--90\textdegree \\
+\texttt{awh}   & int & 1   & 角度平滑半窗长（Gauss 窗，共 2*awh+1 个角度）\\
+\texttt{xadcig} & float[] & 全部 x 网格 & 提取位置 x 坐标（米，可多个）\\
+\texttt{yadcig} & float[] & 全部 y 网格 & 提取位置 y 坐标（米，仅 3D）\\
 \end{tabular}
+
+角度间隔为 $\Delta a = 90/\texttt{na}$，第 $ia$ 个角度对应
+$ia\cdot\Delta a$。\texttt{xadcig/yadcig} 用物理坐标给出，未指定时
+使用全部网格点。程序内部固定 \texttt{family=2, idxpar=2}（波阻抗像）。
 
 \subsection{输出}
 
-角度域共成像点道集及角度叠加成像结果。
+输出文件 \texttt{adcig}（二进制 float），维度为
+n1$\times$n2$\times$n3$\times$na，存储顺序为 i1 最快、其次角度、再 i2、
+最后 i3。文件内容为经过角度 Gauss 平滑的 ADCIG；
+角度叠加像可由用户对各角度道集求和得到（程序不单独输出叠加像）。
 
 
 % ===== 第十一节 =====
@@ -599,27 +801,79 @@ ADCIG 基于 RTM 框架，利用 Poynting 矢量计算地下反射角，将成�
 
 \subsection{PSF 计算（mode=7）}
 
-在模型空间按间隔（\texttt{cw1, cw2, cw3}）选取散射点，逐个计算其 Born 正演 + RTM 偏移响应，构成 Hessian 的稀疏表示。
+mode=7 先在内部完成一次 RTM 成像（写出 \texttt{param\_final\_rtm}），
+再按间隔（\texttt{cw1,cw2,cw3}）选取散射点，逐个计算其
+Born 正演 + RTM 偏移响应，得到 Hessian 的稀疏表示。
+\textbf{该模式要求显式设置 \texttt{muteopt=1}。}
+
+\texttt{mdopt} 在 mode=7 中选择参与 Hessian 计算的模型：
+\begin{itemize}
+  \item \texttt{mdopt=1}（默认）：在每个采样点放置单位散射体，得到稀疏 PSF；
+  \item \texttt{mdopt=2}：直接以 RTM 像作为输入模型，计算 $H m_{\text{RTM}}$。
+\end{itemize}
+输出 \texttt{param\_final\_m1} 为输入模型，\texttt{param\_final\_m2} 为
+其 Hessian 响应 $H m_1$。
 
 \subsection{偏移反褶积（mode=8, 9）}
 
-mode=8 求解 $\min_m \| H m - m_{\text{RTM}} \|^2$（PCGNR 迭代）。
-mode=9 在频率域进行 Wiener 滤波。
-\textbf{前置依赖}：需先运行 mode=2（RTM 成像）和 mode=7（PSF Hessian）。
+mode=8 求解 $\min_m \| H m - m_{\text{RTM}} \|^2$（PCGNR 迭代），
+使用 mode=7 得到的 PSF（\texttt{param\_final\_m2}）。
+mode=9 在频率域用局部窗口的 Wiener 滤波完成反褶积。
+
+\textbf{前置依赖}：在同一目录先运行 mode=7，生成以下三个文件：
+\begin{itemize}
+  \item \texttt{param\_final\_rtm}：RTM 像；
+  \item \texttt{param\_final\_m1}：PSF 输入模型；
+  \item \texttt{param\_final\_m2}：Hessian 响应。
+\end{itemize}
+mode=7 已包含 RTM 成像，因此无需单独运行 mode=2；mode=2 只用于单独检查像。
 
 \subsection{参数}
 
-\begin{tabular}{lllp{5cm}}
+\begin{longtable}{lllp{5.0cm}}
+\toprule
 \textbf{参数} & \textbf{类型} & \textbf{默认值} & \textbf{说明} \\
-\texttt{family} & int & 2 & 参数族 \\
-\texttt{npar}   & int & 1 & 参数数 \\
+\midrule
+\endhead
+\texttt{family} & int & 2 & 参数族；通常保持 2（vp-Ip）\\
+\texttt{npar}   & int & 1 & 参数数，须与 idxpar 长度一致\\
 \texttt{idxpar} & int[] & 必选 & 参数索引 \\
-\texttt{niter}  & int & 20 & 迭代次数（mode=8）\\
-\texttt{preco}  & int & 1  & 1=启用预条件 \\
-\texttt{mdopt}  & int & 1  & 1=迭代 PSF；2=Wiener 滤波 \\
-\texttt{cw1}    & int & 25 & 深度方向 PSF 采样间隔 \\
-\texttt{cw2}    & int & 25 & 水平方向 PSF 采样间隔 \\
-\texttt{cw3}    & int & nw3/2 & 第三方向 PSF 采样间隔（3D）\\
+\texttt{niter}  & int & 20 & PCGNR 迭代次数（仅 mode=8）\\
+\texttt{preco}  & int & 1  & 1=启用对角预条件（仅 mode=8）\\
+\texttt{mdopt}  & int & 1  & 仅 mode=7 有意义：1=稀疏散射点；2=以 RTM 像为输入\\
+\texttt{cw1}    & int & 见说明 & 深度方向采样间隔（mode=7/9 默认 25/1）\\
+\texttt{cw2}    & int & 见说明 & 水平方向采样间隔（mode=7/9 默认 25/1）\\
+\texttt{cw3}    & int & 见说明 & 第三方向采样间隔（3D）\\
+\texttt{nw1}    & int & 25 & 深度方向 FFT-Wiener 窗口长度（仅 mode=9）\\
+\texttt{nw2}    & int & 25 & 水平方向 FFT-Wiener 窗口长度（仅 mode=9）\\
+\texttt{nw3}    & int & nw2 & 第三方向 FFT-Wiener 窗口长度（3D，仅 mode=9）\\
+\bottomrule
+\end{longtable}
+
+说明：
+\begin{itemize}
+  \item mode=7 中 \texttt{cw1/cw2} 默认为 25；mode=9 中 \texttt{cw1/cw2}
+        默认为 1（即逐点做窗口反褶积）。
+  \item 3D 下 mode=7 的 \texttt{cw3} 默认依赖 \texttt{nw3}，而 mode=7
+        并不读取 \texttt{nw3}，因此\textbf{3D 运行 mode=7 时应显式给出
+        \texttt{cw3}}，避免使用未初始化的值。
+  \item mode=8 实际上只实现 \texttt{mdopt=1} 的 PCGNR；\texttt{mdopt=2}
+        不会执行反褶积。mode=9 总是执行 FFT-Wiener，忽略 \texttt{mdopt}、
+        \texttt{niter} 与 \texttt{preco}。
+\end{itemize}
+
+\subsection{输出文件}
+
+\begin{tabular}{llp{7cm}}
+\textbf{文件} & \textbf{格式} & \textbf{说明} \\
+\texttt{param\_final\_rtm} & binary float & RTM 像（mode=7 生成）\\
+\texttt{param\_final\_m1} & binary float & Hessian 的输入模型（mode=7）\\
+\texttt{param\_final\_m2} & binary float & Hessian 响应 $H m_1$（mode=7）\\
+\texttt{param\_final\_decon} & binary float & 反褶积结果（mode=8/9）\\
+\texttt{d0\_\%04d} & binary float & 背景场模拟数据（mode=7）\\
+\texttt{dres\_\%04d} & binary float & 加权残差数据（mode=7）\\
+\texttt{mask\_\%04d} & binary float & 0 号进程所处理炮的数据权重（mode=7）\\
+\texttt{iterate.txt} & 文本 & PCGNR 相对残差（mode=8）\\
 \end{tabular}
 
 \subsection{工作流}
@@ -654,13 +908,25 @@ mpirun -n N ../bin/SMIwiz mode=9 ...
 \begin{tabular}{lllp{5cm}}
 \textbf{参数} & \textbf{类型} & \textbf{默认值} & \textbf{说明} \\
 \texttt{itcheck} & int & nt/2 & 波场快照输出时刻 \\
-\texttt{ntaper}  & int & 10 & FFT 余弦 taper 点数 \\
+\texttt{ntaper}  & int & 10 & 深度方向 FFT 余弦 taper 点数 \\
 \end{tabular}
+
+注意这里的 \texttt{ntaper} 只用于波数域 taper，与第三节数据切除的
+\texttt{ntaper} 含义不同（mode=10 不读取观测数据，因此不会用到切除）。
 
 \subsection{输出}
 
-\texttt{wave\_up.bin}、\texttt{wave\_down.bin}：itcheck 时刻的上下行波场快照。
-\texttt{dat\_0001} 等：分离后的检波点数据。
+\begin{tabular}{llp{7cm}}
+\textbf{文件} & \textbf{格式} & \textbf{说明} \\
+\texttt{wave\_up.bin} & binary float & itcheck 时刻上行波场，n1$\times$n2$\times$n3 \\
+\texttt{wave\_down.bin} & binary float & itcheck 时刻下行波场，n1$\times$n2$\times$n3 \\
+\texttt{dat\_\%04d} & binary float & 检波点处的模拟总波场数据（nrec$\times$nt）\\
+\end{tabular}
+
+\texttt{wave\_up.bin}、\texttt{wave\_down.bin} 只由 0 号进程在
+\texttt{itcheck} 时刻写出；\texttt{dat\_\%04d} 由各进程分别写出，
+内容是检波点处的模拟总波场（并非分离后的上/下行数据），
+主要用于与正演结果对照。
 
 
 % ===== 第十三节 =====
@@ -676,22 +942,33 @@ mpirun -n N ../bin/SMIwiz mode=9 ...
   \item \texttt{aniso=2}：TTI（Tilted Transverse Isotropy）
 \end{itemize}
 
-\subsection{VTI/TTI 波动方程}
+\subsection{VTI 波动方程}
 
-参考 Duveneck \& Bakker（2011），引入两个压力分量 $p_v$（准纵波主应力）和 $p_h$（水平应力）：
-
+参考 Duveneck \& Bakker（2011），引入两个应力分量 $p_v$（垂直方向应力）
+和 $p_h$（水平方向应力）。程序当前实际使用的 VTI 更新式为：
 \begin{align*}
-  \frac{\partial p_v}{\partial t} &=
-  -\kappa (1+2\varepsilon) [ \cos^2\theta \,\partial_z v_z + \sin^2\theta \,\partial_x v_x
-  - \sin\theta\cos\theta (\partial_x v_z + \partial_z v_x) ] \\
   \frac{\partial p_h}{\partial t} &=
-  -\kappa \sqrt{1+2\delta} [ \sin^2\theta \,\partial_z v_z + \cos^2\theta \,\partial_x v_x
-  + \sin\theta\cos\theta (\partial_x v_z + \partial_z v_x) ]
+  \kappa\left[(1+2\varepsilon)\left(\partial_x v_x+\partial_y v_y\right)
+  + \sqrt{1+2\delta}\,\partial_z v_z\right] \\
+  \frac{\partial p_v}{\partial t} &=
+  \kappa\left[\sqrt{1+2\delta}\left(\partial_x v_x+\partial_y v_y\right)
+  + \partial_z v_z\right]
 \end{align*}
+压力由 $p=-(p_v+2p_h)/3$ 合成。其中 $\varepsilon,\delta$ 为 Thomsen 参数，
+$\kappa=\rho v_p^2$，$v_p$ 为沿对称轴（垂直方向）的纵波速度。
+二维时 $\partial_y v_y=0$。
 
-其中 $\varepsilon,\delta$ 为 Thomsen 参数，$\theta$ 为倾角。VTI（$\theta=0$）退化为标准 VTI 声波方程。
+\begin{quote}
+\textbf{实现说明（TTI）：}当前版本在 \texttt{aniso=2} 时仍会读取
+\texttt{azimulfile} 与 \texttt{dipfile}，但上述差分核只实现了 VTI 形式，
+倾角与方位角尚未参与波场更新。因此在本版本中 \texttt{aniso=1} 与
+\texttt{aniso=2} 的传播结果相同；如需严格 TTI 模拟，请升级到实现了
+倾斜旋转的版本。
+\end{quote}
 
 震源注入时 VTI/TTI 模式下 $p_v$ 注入 $1/3$ 能量，$p_h$ 注入 $2/3$ 能量。
+程序要求每个点的 $\varepsilon\ge\delta$，否则报错
+“Anisotropy input error: epsil<delta!”。
 
 \subsection{所需文件}
 
@@ -717,7 +994,36 @@ cd ../run_fwi2d
 bash run.sh
 \end{lstlisting}
 
-自动生成 \texttt{inputpar.txt}，启动 2 进程 FWI。
+自动生成 \texttt{inputpar.txt}（脚本默认 \texttt{mpirun -n 1}），
+并根据本机核数修改脚本末尾的 \texttt{mpirun -n} 即可。
+
+\subsection{完整 \texttt{inputpar.txt} 示例}
+
+下面给出一个 2D 正演的最小参数文件，可直接另存为
+\texttt{inputpar.txt} 后运行：
+
+\begin{lstlisting}
+mode=0
+acquifile=acqui.txt
+vpfile=vp
+rhofile=rho
+stffile=fricker
+
+nt=600
+dt=0.0005
+n1=141
+n2=141
+d1=5
+d2=5
+
+nb=20
+order=8
+freesurf=0
+itcheck=300
+\end{lstlisting}
+
+非零模型坐标起点、3D 网格、各向异性、FWI 等情形只需在此基础上追加
+对应参数；未列出的参数使用第 3 节的默认值。
 
 \subsection{Marmousi 模型}
 
@@ -739,15 +1045,22 @@ bash run.sh
 \begin{lstlisting}[language=bash]
 cd ../run_decon_1par
 bash create_rho_vp_init.sh
-# RTM 成像
-mpirun -n 4 ../bin/SMIwiz $(cat inputpar.txt) mode=2 ...
-# PSF Hessian
-mpirun -n 4 ../bin/SMIwiz $(cat inputpar.txt) mode=7 ...
-# 迭代反褶积
+# Step 1: RTM 成像 + PSF Hessian（mode=7 内部会先做 RTM）
+mpirun -n 4 ../bin/SMIwiz $(cat inputpar.txt) mode=7 muteopt=1 ...
+# Step 2a: 迭代反褶积
 mpirun -n 4 ../bin/SMIwiz $(cat inputpar.txt) mode=8 ...
-# 或 FFT-Wiener
+# Step 2b: 或 FFT-Wiener 反褶积
 mpirun -n 4 ../bin/SMIwiz $(cat inputpar.txt) mode=9 ...
 \end{lstlisting}
+
+\texttt{run\_decon\_1par/run.sh} 自带一套完整参数，默认直接运行 mode=9；
+若要改跑 mode=7/8，修改脚本中的 \texttt{mode=}，并确保同一目录下已有
+（或先运行 mode=7 生成）以下文件：
+\begin{itemize}
+  \item \texttt{param\_final\_rtm}
+  \item \texttt{param\_final\_m1}
+  \item \texttt{param\_final\_m2}
+\end{itemize}
 
 \subsection{Viking 实际数据}
 
@@ -765,4 +1078,82 @@ cd ../run_Viking
 \end{enumerate}
 
 
+\section*{附录 A\quad 输出文件一览}
+\addcontentsline{toc}{section}{附录 A\quad 输出文件一览}
+
+除特别说明外，文件均为二进制 float，存储时 i1 最快、i3 最慢。
+\texttt{\%04d} 表示炮索引（来自 \texttt{shots} 或采集文件顺序）。
+
+\begin{longtable}{llp{7.5cm}}
+\toprule
+\textbf{模式} & \textbf{文件} & \textbf{含义} \\
+\midrule
+\endhead
+0 & \texttt{dat\_\%04d} & 合成数据（nrec$\times$nt）\\
+0 & \texttt{snapshot.bin} & itcheck 波场快照（n1$\times$n2$\times$n3）\\
+0 & \texttt{time\_info.txt} & 各阶段耗时 \\
+1/4 & \texttt{param\_final} & 模型（npar$\times$n1$\times$n2$\times$n3）\\
+1/4 & \texttt{param\_iter}, \texttt{gradient\_iter} & 逐次迭代模型/梯度（仅 2D）\\
+1/4 & \texttt{gradient\_final} & 最后一次梯度 \\
+1/4 & \texttt{gradient\_fwi} & 首次评估的原始梯度 \\
+1/4 & \texttt{gradient\_fwi\_m0}, \texttt{gradient\_fwi\_dm} & RWI 首梯度拆分 \\
+1/4 & \texttt{param\_final\_m0}, \texttt{param\_final\_dm} & RWI 的 vp 与 $\delta\ln I_p$\\
+1/4 & \texttt{iterate.txt} & 迭代日志 \\
+1/4 & \texttt{dsyn\_\%04d}, \texttt{dres\_\%04d} & 合成数据与残差 \\
+1/4 & \texttt{wave1.bin}, \texttt{wave2.bin} & itcheck 正传/伴随波场 \\
+2 & \texttt{param\_final\_rtm} & RTM 像 \\
+2 & \texttt{d0\_\%04d}, \texttt{dres\_\%04d} & 背景数据与残差 \\
+3 & \texttt{d0\_\%04d}, \texttt{dres\_\%04d} & 背景数据与残差 \\
+3 & \texttt{param\_final\_rtm} & 初始 RTM 像 \\
+3 & \texttt{param\_final}, \texttt{param\_iter} & LSRTM 结果 \\
+3 & \texttt{b\_\%04d} & 初始加权残差 $r_0$ \\
+3 & \texttt{iterate.txt} & CG 残差日志 \\
+5 & \texttt{stffile}, \texttt{stffile\_\%04d} & 反演得到的子波 \\
+6 & \texttt{adcig} & ADCIG（n1$\times$n2$\times$n3$\times$na）\\
+6 & \texttt{d0\_\%04d}, \texttt{dres\_\%04d} & 背景数据与残差 \\
+7 & \texttt{param\_final\_rtm} & mode=7 内部生成的 RTM 像 \\
+7 & \texttt{param\_final\_m1}, \texttt{param\_final\_m2} & PSF 输入与 Hessian 响应 \\
+7 & \texttt{d0\_\%04d}, \texttt{dres\_\%04d} & 背景数据与残差 \\
+8/9 & \texttt{param\_final\_decon} & 反褶积结果 \\
+8 & \texttt{iterate.txt} & PCGNR 残差日志 \\
+10 & \texttt{wave\_up.bin}, \texttt{wave\_down.bin} & 上下行波场快照 \\
+10 & \texttt{dat\_\%04d} & 检波点模拟总波场数据 \\
+1--7 & \texttt{mask\_\%04d} & 0 号进程所处理炮的数据权重 \\
+\bottomrule
+\end{longtable}
+
+\section*{附录 B\quad 常见错误与排查}
+\addcontentsline{toc}{section}{附录 B\quad 常见错误与排查}
+
+\begin{longtable}{p{6.2cm}p{8.3cm}}
+\toprule
+\textbf{报错信息} & \textbf{处理建议} \\
+\midrule
+\endhead
+\texttt{must give nt=/dt=/n1=/n2=/d1=/d2=} & 缺少必选网格或时间参数，检查 key 拼写与等号两侧空格。\\
+\texttt{must give d3= for FD grid} & 设置了 \texttt{n3>1}，必须同时给出 \texttt{d3}。\\
+\texttt{must give vpfile=/rhofile=} & 模型路径未给出或写错。\\
+\texttt{error reading ... size unmatched} & 模型/子波文件长度不正确；模型必须是 n1*n2*n3 个 float32。\\
+\texttt{CFL stability condition unsatisifed!} & 减小 \texttt{dt}，或增大网格间距；也可降低最大速度（源码中即为该拼写）。\\
+\texttt{nb must be at least order/2} & 增大 \texttt{nb}（8 阶差分至少需要 4 层）。\\
+\texttt{nt must be multiple of dr!} & 令 \texttt{dr} 为 1，或把 \texttt{nt} 调整为 \texttt{dr} 的整数倍。\\
+\texttt{shots length (...) must equal nproc} & \texttt{shots} 的元素数必须等于 MPI 进程数。\\
+\texttt{shots[...] out of range} / \texttt{shot ... not found} & \texttt{shots} 索引超出采集文件中的炮数，或采集文件格式不对。\\
+\texttt{nrec exceeds nrec\_max} & 增大 \texttt{nrec\_max}。\\
+\texttt{source location: z<zmin} / \texttt{receiver location: ...} & 采集坐标超出模型范围，调整 \texttt{zmin/xmin/ymin} 或采集几何。\\
+\texttt{Anisotropy input error: epsil<delta!} & 检查 $\varepsilon,\delta$ 模型，要求每点 $\varepsilon\ge\delta$。\\
+\texttt{RTM must assign muteopt=1} & mode=7 必须显式设置 \texttt{muteopt=1}。\\
+\texttt{cannot open param\_final\_rtm} & 在 mode=8/9 之前先运行 mode=7（或提供已有 PSF 文件）。\\
+无法打开 \texttt{dat\_\%04d} & 检查当前目录、炮索引和 \texttt{suopt} 设置。\\
+运行后没有任何输出 & 检查日志中的第一个报错；并确认 MPI 进程在同一目录、且有写权限。\\
+\bottomrule
+\end{longtable}
+
+\noindent
+提示：程序不调用 \texttt{checkpars()}，拼写错误的参数名不会报错。
+若某个参数“设了却没效果”，请先对照第 3 节确认其确切名称，
+并注意示例脚本中的 \texttt{fm}、\texttt{check}、\texttt{scaleopt}
+并非当前版本读取的参数。
+
 \end{document}
+
