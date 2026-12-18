@@ -24,8 +24,12 @@ typedef struct {
   float rhomax, rhomin;//maximum and minimum density
 
   int ri;//radius for Kaiser windowed sinc interpolation, 2*ri+1 points in total    
-  float *pmla, *pmlb;//CPML damping factor
-  float *pmla_ph, *pmlb_ph;//CPML damping factor with half grid shift
+  float *pmla1, *pmlb1;//CPML damping factor for axis 1 (x, d1)
+  float *pmla2, *pmlb2;//CPML damping factor for axis 2 (y, d2)
+  float *pmla3, *pmlb3;//CPML damping factor for axis 3 (z, d3)
+  float *pmla1_ph, *pmlb1_ph;//CPML damping factor with half grid shift, axis 1
+  float *pmla2_ph, *pmlb2_ph;//CPML damping factor with half grid shift, axis 2
+  float *pmla3_ph, *pmlb3_ph;//CPML damping factor with half grid shift, axis 3
   
   float ***vp, ***rho;//model of original size
   float ***ip, ***dm;//ip and dm=dln(ip) in RWI

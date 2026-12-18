@@ -78,6 +78,7 @@ void lbfgs_update(int n, float *x, float *g, float **sk, float **yk, opt_t *opt)
 {
   int i,j;
   float ys, yy, ss, eps;
+  if(opt->kpair <= 0) return; // no stored pair to update
   j=opt->kpair-1;// kpair has been stored, index ranges between 0 and kpair-1
   for(i=0; i<n; i++){
     sk[j][i]=x[i]-sk[j][i];
@@ -89,7 +90,7 @@ void lbfgs_update(int n, float *x, float *g, float **sk, float **yk, opt_t *opt)
   ss = dotprod(n, sk[j], sk[j]);
   eps = 1e-12f;
   if(!(ys > eps*sqrtf(yy*ss))){
-    opt->kpair -= 1;
+    if(opt->kpair > 0) opt->kpair -= 1; // never decrement below 0
   }
 }
 
@@ -100,6 +101,10 @@ void lbfgs_descent(int n, float *g, float *d, float **sk, float **yk, opt_t *opt
   float *rho, *q, *alpha, tmp0, tmp1, gamma, beta;
 
   // safeguard
+  if(opt->kpair <= 0){
+    flipsign(n, g, d); //descent direction= -gradient
+    return;
+  }
   tmp0=l2norm(n, sk[opt->kpair-1]);
   tmp1=l2norm(n, yk[opt->kpair-1]);
   if(!( tmp0>0. && tmp1>0.)){
@@ -161,6 +166,7 @@ int lbfgs_descent1(int n, float *g, float *q, float *rho, float *alpha,
 
   // safeguard a descent direction from negative gradient
   // d=-q=-g
+  if(opt->kpair <= 0) return loop1; // no stored pairs: keep q=g, caller flips to -g
   tmp0=l2norm(n, opt->sk[opt->kpair-1]);
   tmp1=l2norm(n, opt->yk[opt->kpair-1]);
   if(!( tmp0>0. && tmp1>0.))	return loop1;
@@ -185,6 +191,7 @@ void lbfgs_descent2(int n, float *q, float *rho, float *alpha,
   float tmp0, tmp1, gamma, beta;
 
   // tmp0=dotprod(n, yk[opt->kpair-1], sk[opt->kpair-1]); //same as 1./rho[opt->kpair-1]
+  if(opt->kpair <= 0) return; // no stored pairs: keep q as-is (caller flips to -g)
   tmp0=1./rho[opt->kpair-1];
   tmp1=dotprod(n, yk[opt->kpair-1], yk[opt->kpair-1]);
   if(!(tmp0 > 0. && tmp1 > 0.)) return;

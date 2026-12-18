@@ -365,7 +365,7 @@ float fg_fwi(float *x, float *g)
 	      g1[i3][i2][i1] += sim->p2[i3_][i2_][i1_]*sim->divv[i3_][i2_][i1_];
 	      g2[i3][i2][i1] += (sim->vz2[i3_][i2_][i1_] + sim->vz2[i3_][i2_][i1_-1])*(sim->dvzdt[i3_][i2_][i1_] + sim->dvzdt[i3_][i2_][i1_-1]);
 	      g2[i3][i2][i1] += (sim->vx2[i3_][i2_][i1_] + sim->vx2[i3_][i2_-1][i1_])*(sim->dvxdt[i3_][i2_][i1_] + sim->dvxdt[i3_][i2_-1][i1_]);
-	      if(sim->n3>1) g2[i3][i2][i1] += (sim->vz2[i3_][i2_][i1_] + sim->vz2[i3_-1][i2_][i1_])*(sim->dvzdt[i3_][i2_][i1_] + sim->dvzdt[i3_-1][i2_][i1_]);
+	      if(sim->n3>1) g2[i3][i2][i1] += (sim->vy2[i3_][i2_][i1_] + sim->vy2[i3_-1][i2_][i1_])*(sim->dvydt[i3_][i2_][i1_] + sim->dvydt[i3_-1][i2_][i1_]);
 	    }//end if
 	  }
 	}
@@ -380,7 +380,7 @@ float fg_fwi(float *x, float *g)
 	      h1[i3][i2][i1] += sim->divv[i3_][i2_][i1_]*sim->divv[i3_][i2_][i1_];
 	      h2[i3][i2][i1] += (sim->dvzdt[i3_][i2_][i1_] + sim->dvzdt[i3_][i2_][i1_-1])*(sim->dvzdt[i3_][i2_][i1_] + sim->dvzdt[i3_][i2_][i1_-1]);
 	      h2[i3][i2][i1] += (sim->dvxdt[i3_][i2_][i1_] + sim->dvxdt[i3_][i2_-1][i1_])*(sim->dvxdt[i3_][i2_][i1_] + sim->dvxdt[i3_][i2_-1][i1_]);
-	      if(sim->n3>1) h2[i3][i2][i1] += (sim->dvzdt[i3_][i2_][i1_] + sim->dvzdt[i3_-1][i2_][i1_])*(sim->dvzdt[i3_][i2_][i1_] + sim->dvzdt[i3_-1][i2_][i1_]);
+	      if(sim->n3>1) h2[i3][i2][i1] += (sim->dvydt[i3_][i2_][i1_] + sim->dvydt[i3_-1][i2_][i1_])*(sim->dvydt[i3_][i2_][i1_] + sim->dvydt[i3_-1][i2_][i1_]);
 	    }
 	  }
 	}
@@ -657,7 +657,7 @@ float fg_rwi(float *x, float *g)
 	      s1 = sim->p2[i3_][i2_][i1_]*sim->divv[i3_][i2_][i1_];//dJ/dln(kappa) under kappa-rho parametrization
 	      s2 = (sim->vz2[i3_][i2_][i1_] + sim->vz2[i3_][i2_][i1_-1])*(sim->dvzdt[i3_][i2_][i1_] + sim->dvzdt[i3_][i2_][i1_-1]);
 	      s2 += (sim->vx2[i3_][i2_][i1_] + sim->vx2[i3_][i2_-1][i1_])*(sim->dvxdt[i3_][i2_][i1_] + sim->dvxdt[i3_][i2_-1][i1_]);
-	      if(sim->n3>1) s2 += (sim->vz2[i3_][i2_][i1_] + sim->vz2[i3_-1][i2_][i1_])*(sim->dvzdt[i3_][i2_][i1_] + sim->dvzdt[i3_-1][i2_][i1_]);
+	      if(sim->n3>1) s2 += (sim->vy2[i3_][i2_][i1_] + sim->vy2[i3_-1][i2_][i1_])*(sim->dvydt[i3_][i2_][i1_] + sim->dvydt[i3_-1][i2_][i1_]);
 	      s2 *= sim->rho[i3][i2][i1]*0.25;//dJ/dln(rho) under kappa-rho parametrization
 	      if(fwi->idxpar[ipar]==1) g[j] += s1 - s2;//dJ/dln(vp)=dJ/dln(kappa)-dJ/dln(rho), add G1 only
 	  
@@ -665,7 +665,7 @@ float fg_rwi(float *x, float *g)
 	      s1 = sim->p3[i3_][i2_][i1_]*sim->divv0[i3_][i2_][i1_];//dJ/dln(kappa) under kappa-rho parametrization
 	      s2 = (sim->vz3[i3_][i2_][i1_] + sim->vz3[i3_][i2_][i1_-1])*(sim->dvzdt0[i3_][i2_][i1_] + sim->dvzdt0[i3_][i2_][i1_-1]);
 	      s2 += (sim->vx3[i3_][i2_][i1_] + sim->vx3[i3_][i2_-1][i1_])*(sim->dvxdt0[i3_][i2_][i1_] + sim->dvxdt0[i3_][i2_-1][i1_]);
-	      if(sim->n3>1) s2 += (sim->vz3[i3_][i2_][i1_] + sim->vz3[i3_-1][i2_][i1_])*(sim->dvzdt0[i3_][i2_][i1_] + sim->dvzdt0[i3_-1][i2_][i1_]);
+	      if(sim->n3>1) s2 += (sim->vy3[i3_][i2_][i1_] + sim->vy3[i3_-1][i2_][i1_])*(sim->dvydt0[i3_][i2_][i1_] + sim->dvydt0[i3_-1][i2_][i1_]);
 	      s2 *= rho_[i3][i2][i1]*0.25;//dJ/dln(rho) under kappa-rho parametrization
 	      if(fwi->idxpar[ipar]==1) g[j] += s1 - s2;//dJ/dln(vp)=dJ/dln(kappa)-dJ/dln(rho), add G2 also
 	      if(fwi->idxpar[ipar]==2) g[j] += s1 + s2;//dJ/d[d(ln(ip))]=dJ/dln(ip)=dJ/dln(kappa)+dJ/dln(rho), add G2 only

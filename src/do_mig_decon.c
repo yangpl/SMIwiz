@@ -98,9 +98,10 @@ void do_psf_hessian(sim_t *sim, acq_t *acq)
   if(!getparint("mdopt", &fwi->mdopt)) fwi->mdopt = 1;//1=iterative with PSF Hessian; 2=Weiner filtering
   if(!getparint("cw1", &sim->cw1)) sim->cw1 = 25;//select every cw1 points
   if(!getparint("cw2", &sim->cw2)) sim->cw2 = 25;//select every cw2 points
+  sim->nw3 = 1;
   sim->cw3 = 1;
   if(sim->n3>1){
-    if(!getparint("cw3", &sim->cw3)) sim->cw3 = sim->nw3/2;//select every cw3 points
+    if(!getparint("cw3", &sim->cw3)) sim->cw3 = sim->cw2;//select every cw3 points
   }  
   if(iproc==0){
     printf("mdopt=%d (1=iterative with PSF; 2=Wiener filtering)\n", fwi->mdopt);
@@ -405,6 +406,8 @@ void do_psf_hessian(sim_t *sim, acq_t *acq)
   free4float(m2);
 
   free1int(fwi->idxpar);
+  free2float(fwi->bathy);
+  free2int(fwi->ibathy);
   free(fwi);  
 }
 
@@ -527,7 +530,7 @@ void do_mig_decon_fft(sim_t *sim, acq_t *acq)
   win3[0] = 1.;
   if(sim->n3>1){
     for(j3=0; j3<sim->nw3; j3++){
-      i3 = j3-sim->nw3/3;
+      i3 = j3-sim->nw3/2;
       win3[j3] = cos(PI*i3/sim->nw3);
     }
   }
@@ -667,7 +670,10 @@ void do_mig_decon_fft(sim_t *sim, acq_t *acq)
       for(i3=0; i3<sim->n3; i3++){
 	for(i2=0; i2<sim->n2; i2++){
 	  for(i1=0; i1<sim->n1; i1++){
-	    md[ipar][i3][i2][i1] /= valence[ipar][i3][i2][i1];//normalize to remove checkbord effect
+	    if(valence[ipar][i3][i2][i1] > 0.)
+	      md[ipar][i3][i2][i1] /= valence[ipar][i3][i2][i1];//normalize to remove checkbord effect
+	    else
+	      md[ipar][i3][i2][i1] = 0.;
 	    if(i1<fwi->ibathy[i3][i2]) md[ipar][i3][i2][i1] = 0.;//mute reflectivity above bathymetry
 	  }
 	}
@@ -683,9 +689,12 @@ void do_mig_decon_fft(sim_t *sim, acq_t *acq)
   free4float(m1);
   free4float(m2);
   free4float(md);
+  free4float(valence);
   free1float(win);
   
   free1int(fwi->idxpar);
+  free2float(fwi->bathy);
+  free2int(fwi->ibathy);
   free(fwi);
 }  
 
@@ -882,6 +891,8 @@ void do_mig_decon_pcgnr(sim_t *sim, acq_t *acq)
   free4float(md);
 
   free1int(fwi->idxpar);
+  free2float(fwi->bathy);
+  free2int(fwi->ibathy);
   free(fwi);
 }
 
@@ -1069,6 +1080,8 @@ void do_mig_decon_l1reg(sim_t *sim, acq_t *acq)
   free4float(md);
 
   free1int(fwi->idxpar);
+  free2float(fwi->bathy);
+  free2int(fwi->ibathy);
   free(fwi);
 }
 
